@@ -5,6 +5,10 @@ Turn your own EN/PL voice samples into a **Supertonic 3 voice style** — a
 your voice, in any of the engine's 31 languages, in every project that runs
 Supertonic 3 (JayaApp, the blog, anything else).
 
+> **[VOICE-PROFILES.md](VOICE-PROFILES.md)** — the complete map: every
+> profile variant (merged / per-language / per-sample), optimal samples, and
+> how to deploy each one into the blog and JayaApp.
+
 ```bash
 ./bootstrap.sh
 python3 make_voice.py --name Tomek --samples ../Piper-Tools/samples
