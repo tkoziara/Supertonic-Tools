@@ -16,9 +16,9 @@ PRESET_DIR = os.path.join(MODELS, "voice_styles")
 WORK = os.path.join(ROOT, "work")
 
 # The engine generation the target runtimes speak. The extraction inverts THIS
-# model, so an extracted style lands in the same latent space the runtime reads
-# (JayaApp and the blog both run supertonic-3 from this revision — keep them in
-# step or the style transfers between generations only by luck).
+# model, so an extracted style lands in the same latent space the runtime
+# reads — keep this pin in step with the Supertonic 3 deployments that will
+# load the style, or the transfer between generations works only by luck.
 MODEL_REPO = "supertone-oss-archive/supertonic-3"
 MODEL_REV = "aafc6e32416a594460b32413efc49d7fe4ce6d46"
 MODEL_BASE = "https://huggingface.co/%s/resolve/%s" % (MODEL_REPO, MODEL_REV)

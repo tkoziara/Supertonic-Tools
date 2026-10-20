@@ -1,8 +1,9 @@
-# Voice profiles — produce every variant, deploy them everywhere
+# Voice profiles — produce every variant, integrate them anywhere
 
 This is the complete map: what a profile is, how to produce **every** possible
-variant of your own voice (merged, per-language, per-sample), and how to put
-each one to work in the blog and in JayaApp.
+variant of your own voice (merged, per-language, per-sample) in any of the
+languages the engine speaks, and how to put each one to work in a Supertonic 3
+setup.
 
 ---
 
@@ -20,20 +21,33 @@ A profile is one **style JSON** — the same format as the engine's shipped
 What this means in practice:
 
 - **The profile is WHO speaks, not WHICH language.** The language is chosen
-  per utterance by the engine (`lang: 'pl' | 'en' | …`, all 31 of them). A
-  single `Tomek.json` speaks Polish and English and everything else.
-- **There are no per-language slots inside one file.** `Tomek_en` and
-  `Tomek_pl` are therefore *separate files*, each with its own timbre estimate
-  and its own speaking rate (that rate is the one genuinely language-specific
-  thing — `style_dp`).
+  per utterance by the engine (all 31 of them, plus a language-agnostic
+  mode). A single `Tomek.json` speaks Polish, Japanese, Arabic — anything
+  the engine does.
+- **There are no per-language slots inside one file.** Per-language profiles
+  are therefore *separate files*, each with its own timbre estimate and its
+  own speaking rate (that rate is the one genuinely language-specific thing —
+  `style_dp`).
 - **One merged profile = one constant voice identity** across languages (the
   estimate pools your takes from every language). Per-language profiles can
-  capture each language's pace, but the voice itself is estimated from half
-  the data and may differ subtly between them.
+  capture each language's pace, but the voice itself is estimated from fewer
+  takes and may differ subtly between them.
 
 ---
 
 ## 2. Samples — what optimal cloning needs
+
+Structure: one subfolder per language, named with the language code (any of
+the engine's 31: `ar bg cs da de el en es et fi fr hi hr hu id it ja ko lt
+lv nl pl pt ro ru sk sl sv tr uk vi`). A single flat folder works too — it
+is then one language-agnostic group.
+
+```
+samples/
+├── en/   your English takes (*.wav, *.flac, *.mp3, *.ogg, *.m4a)
+├── de/   your German takes
+└── …     any other languages you want the profile to carry
+```
 
 Per language you plan to include:
 
@@ -49,39 +63,29 @@ several clean takes outperform one rambling one:
 - **mostly speech** — takes under 25% speech are skipped (a silent file
   describes the room, not the voice);
 - quiet room, natural reading voice, no music;
-- both languages welcome: the merged profile is built language-balanced
-  (takes alternate across `en/` and `pl/` so neither dominates);
+- **every language you care about is welcome**: the merged profile is built
+  language-balanced (takes alternate across the language folders so none
+  dominates);
 - beyond ~60 s per reference the gains flatten — the reference is capped at
   60 s by default (`--max-seconds` raises it, but the extractor pushes the
   whole reference through WavLM in one pass, so large values cost memory on a
-  T4).
-
-Your existing takes in `../Piper-Tools/samples/{en,pl}` (26 takes, ~278 s of
-speech) are more than enough for every variant below.
+  GPU).
 
 ---
 
 ## 3. The profile matrix — every possible output
 
-Layout of the samples directory (language subfolders, or one flat folder):
-
-```
-samples/
-├── en/   your English takes
-└── pl/   your Polish takes
-```
-
 | # | what you want | command | output |
 |---|---|---|---|
-| 1 | **one voice, every language** (recommended default) | `python3 make_voice.py --name Tomek --samples ../Piper-Tools/samples` | `Tomek.json` |
-| 2 | **all three in ONE run** | add `--per-language` | `Tomek.json` **+** `Tomek_en.json` **+** `Tomek_pl.json` |
+| 1 | **one voice, every language** (recommended default) | `python3 make_voice.py --name Tomek --samples samples/` | `Tomek.json` |
+| 2 | **the merged one AND one per language, in ONE run** | add `--per-language` | `Tomek.json` **+** `Tomek_en.json`, `Tomek_de.json`, … |
 | 3 | one voice per take (A/B auditioning) | `--per-sample` | one JSON per take |
-| 4 | one language only | a samples dir with just `en/` (or just `pl/`) | `Tomek.json` (that language's voice) |
+| 4 | one language only | a samples dir with a single language folder | `Tomek.json` (that language's voice) |
 
 **Yes — the per-language profiles come from a single training run.**
-`--per-language` puts three references (EN merge, PL merge, all-takes merge)
-into one extractor batch: one command, one Colab run, three validated styles,
-each with its own provenance manifest.
+`--per-language` puts one reference per language group plus the all-takes
+merge into one extractor batch: one command, one Colab run, one validated
+style per reference, each with its own provenance manifest.
 
 Every run: takes are validated (speech fraction, length), references are
 built language-balanced under the 60 s cap, extraction runs against the same
@@ -94,13 +98,16 @@ Full flag reference: `make_voice.py --help` (or the README table).
 ### Audition before adopting
 
 ```bash
-python3 render_probe.py --style styles/Tomek.json
+python3 render_probe.py --style styles/Tomek.json                 # English probe
+python3 render_probe.py --style styles/Tomek.json --lang de       # + German
+python3 render_probe.py --style styles/Tomek.json --lang de --lang ja
 ```
 
-renders fresh EN + PL sentences (not the ones the extraction saw) with the
-same frozen model the targets run. Listen for: recognisable identity, natural
-pace in **both** languages, no robotic edges. The Colab notebook plays these
-probes inline.
+One probe sentence is built in for every language the engine speaks (31);
+`--text "…"` (or `--text de:"…"`) uses your own wording. The probes are
+fresh sentences the extraction never saw, rendered by the same frozen model
+the targets run. Listen for: recognisable identity, natural pace in each
+language, no robotic edges. The Colab notebook plays these probes inline.
 
 ---
 
@@ -108,11 +115,12 @@ probes inline.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/tkoziara/Supertonic-Tools/blob/main/StyleTraining.ipynb)
 
-1. Upload your takes to Google Drive as `Supertonic-Tools/samples/en/` and
-   `Supertonic-Tools/samples/pl/`.
+1. Upload your takes to Google Drive as `Supertonic-Tools/samples/<lang>/`
+   (one subfolder per language).
 2. Open the notebook, pick a **GPU runtime** (T4), **Runtime → Run all**.
 3. Set `VOICE_NAME = 'Tomek'` and `PER_LANGUAGE = True` in the parameters
-   cell if you want all three profiles (one run).
+   cell if you want the per-language profiles as well (one run produces
+   everything).
 4. The run: bootstrap (clones this repo, fetches the ~400 MB engine at the
    pinned revision) → validation → extraction (~15–60 min per reference
    batch) → probe clips play in the notebook → `styles/*.json` copied back to
@@ -123,70 +131,16 @@ hours instead of minutes, fine for an overnight run.
 
 ---
 
-## 5. Deploying a profile
+## 5. Integrating a profile
 
-### 5a. The blog (`tomek-koziara.pl`)
+A profile is universal: copy the JSON next to the shipped presets
+(`voice_styles/`) of any Supertonic 3 setup and it loads exactly like
+`F1…M5`. The profile never changes between applications — only where the
+setup keeps its presets and how it names voices.
 
-```bash
-# once: the engine assets (~400 MB, gitignored like the Piper voices)
-./setup_supertonic_assets.sh
-
-# per profile: copy the JSON(s) next to the presets
-cp styles/Tomek.json player/voice_styles/
-```
-
-Then in `environment_variables.sh` and restart the server:
-
-**One voice, every language** (profile #1):
-
-```bash
-export TTS_ENGINE="SUPERTONIC"
-export SUPERTONIC_VOICE="Tomek.json"
-```
-
-**Per-language voices** (profile #2) — a post's language picks its style
-(`/en/` posts use the EN style, Polish posts the PL one; a missing override
-falls back to `SUPERTONIC_VOICE`):
-
-```bash
-export TTS_ENGINE="SUPERTONIC"
-export SUPERTONIC_VOICE="Tomek.json"          # fallback / mixed pages
-export SUPERTONIC_VOICE_EN="Tomek_en.json"
-export SUPERTONIC_VOICE_PL="Tomek_pl.json"
-```
-
-Built-in presets work the same way (`SUPERTONIC_VOICE="M1"`), so Supertonic
-can go live before your own profile is ready. `TTS_ENGINE="PIPER"` keeps the
-existing per-language Piper voices.
-
-### 5b. JayaApp
-
-1. Settings → **Voice** → the Supertonic block → **Import profile (JSON)**.
-2. Pick `Tomek.json` (or `Tomek_en.json`, …). The profile joins the voice
-   pickers — the answers voice and the player male/female slots — and speaks
-   in every language the engine does.
-3. That is all: no files to place, no engine restart.
-
-Notes:
-
-- **Profiles are device-local** (not synced): a profile is a voice likeness
-  (~291 KB), not a preference — it never rides the settings sync. Import it
-  once per device; a synced voice *choice* pointing at a profile another
-  device lacks falls back to the preset default.
-- The import is **validated** (shapes, finite values, unit sphere — the same
-  contract `make_voice.py` enforces) and rejected with the exact reason if it
-  fails; stored profiles are re-validated on every load, so even hand-edited
-  storage cannot break the engine.
-- Removal is one click in the same block; a removed profile's name can no
-  longer be selected (safe fallback to `M1`/`F1`).
-- Switch the engine family (Piper ↔ Supertonic) in the same settings block;
-  Piper's per-language voices are untouched.
-
-### 5c. Anywhere else
-
-A profile is universal: drop it beside any Supertonic 3 setup's presets
-(`voice_styles/`) and it loads exactly like `F1…M5` — the JayaApp chat
-player, the blog, or any other project that runs the engine.
+Applications that run the engine carry their own integration instructions
+(their voice pickers, import flows, environment settings) — look for their
+`SUPERTONIC.md`. This repo stays agnostic about where the audio ends up.
 
 ---
 

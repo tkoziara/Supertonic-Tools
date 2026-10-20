@@ -1,17 +1,17 @@
 # Supertonic-Tools
 
-Turn your own EN/PL voice samples into a **Supertonic 3 voice style** — a
+Turn your own voice samples into a **Supertonic 3 voice style** — a
 `Tomek.json` that drops in beside the shipped `F1…M5` presets and speaks in
 your voice, in any of the engine's 31 languages, in every project that runs
-Supertonic 3 (JayaApp, the blog, anything else).
+Supertonic 3.
 
 > **[VOICE-PROFILES.md](VOICE-PROFILES.md)** — the complete map: every
-> profile variant (merged / per-language / per-sample), optimal samples, and
-> how to deploy each one into the blog and JayaApp.
+> profile variant (merged / per-language / per-sample), optimal samples in
+> any language, and how to integrate each variant into a Supertonic 3 setup.
 
 ```bash
 ./bootstrap.sh
-python3 make_voice.py --name Tomek --samples ../Piper-Tools/samples
+python3 make_voice.py --name Tomek --samples samples/
 python3 render_probe.py --style styles/Tomek.json   # listen before adopting
 ```
 
@@ -28,15 +28,15 @@ Two upstream projects extract styles from a WAV:
 
 **The baseline is `supertonic.embed`** — it is the more precise method (its
 numbers above), it writes the exact preset format, and the older trainer's own
-README points at it as the successor. That said, the practical shape here is a
-**combination**: `supertonic.embed`'s method, wrapped in the auto-runnable
-Colab workflow patterned on [Piper-Tools](../Piper-Tools), and — the important
+README points at it as a successor. That said, the practical shape here is a
+**combination**: `supertonic.embed`'s method, wrapped in an auto-runnable
+Colab notebook, and — the important
 part — pointed at the **supertonic-3** assets.
 
 ### Extraction targets the same model generation the runtime speaks
 
 `supertonic.embed`'s README names the `supertonic-2` weights. These tools
-invert **supertonic-3** at the pinned revision JayaApp serves
+invert **supertonic-3** at the pinned revision
 (`supertone-oss-archive/supertonic-3 @ aafc6e32`): a style is a vector in a
 *model's* latent space, so extracting against the generation you will actually
 run is what makes the result transfer instead of sounding plausible-but-wrong.
@@ -46,13 +46,14 @@ keys the extractor reads), so the extractor loads v3 unchanged.
 ## Quick start — Google Colab (recommended)
 
 Extraction needs a GPU in practice (~15–60 min per voice on a T4; hours on a
-CPU). The notebook follows the Piper-Tools auto-run pattern — run the cells
+CPU). The notebook is auto-runnable — run the cells
 top to bottom:
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/tkoziara/Supertonic-Tools/blob/main/StyleTraining.ipynb)
 
-1. Put your samples in Google Drive as `Supertonic-Tools/samples/{en,pl}/`
-   (or point `SAMPLES_DIR` at any folder of takes).
+1. Put your samples in Google Drive as `Supertonic-Tools/samples/<lang>/`
+   (one subfolder per language, e.g. `en/`, `de/`; or point `SAMPLES_DIR` at
+   any folder of takes).
 2. Open the notebook, **Runtime → Run all**.
 3. Probe clips play in the notebook; the style JSONs are copied back to
    Drive (`Supertonic-Tools/styles/`).
@@ -61,16 +62,16 @@ top to bottom:
 
 ```bash
 ./bootstrap.sh                # .venv + deps + vendored extractor + ~400 MB models
-python3 make_voice.py --name Tomek --samples ../Piper-Tools/samples --dry-run   # the plan
-python3 make_voice.py --name Tomek --samples ../Piper-Tools/samples             # extract
-python3 render_probe.py --style styles/Tomek.json                               # audition
+python3 make_voice.py --name Tomek --samples samples/ --dry-run   # the plan
+python3 make_voice.py --name Tomek --samples samples/             # extract
+python3 render_probe.py --style styles/Tomek.json                 # audition
 ```
 
 `make_voice.py` flags:
 
 | flag | meaning |
 |---|---|
-| `--per-language` | also extract one style per language group (`Tomek_en.json`, `Tomek_pl.json`) |
+| `--per-language` | also extract one style per language group (`Tomek_en.json`, `Tomek_de.json`, …) |
 | `--per-sample` | one style per input file instead of merging |
 | `--min-seconds` / `--min-total` | input floor per take / per reference (3 s / 20 s) |
 | `--max-seconds` | cap per reference (60 s — WavLM sees the whole file at once) |
@@ -102,12 +103,14 @@ sphere after every step — a file that fails this never reaches `styles/`).
 
 ## Using a profile anywhere
 
-- **The blog** (`tomek-koziara.pl`): `TTS_ENGINE=SUPERTONIC` +
-  `SUPERTONIC_VOICE=Tomek.json` in `environment_variables.sh`.
-- **JayaApp and any Supertonic 3 setup**: copy the JSON next to the shipped
-  presets (`voice_styles/`) — it loads exactly like `F1…M5`.
-- One merged style speaks every language the engine does; `--per-language`
-  gives you dedicated EN/PL variants if you prefer.
+A profile is universal: copy the JSON next to the shipped presets
+(`voice_styles/`) of any Supertonic 3 setup and it loads exactly like
+`F1…M5`. One merged style speaks every language the engine does;
+`--per-language` gives you dedicated per-language variants if you prefer.
+
+Applications that run the engine document their own integration steps (their
+environment settings, voice pickers, import flows) — the profile itself never
+changes.
 
 ## Responsible use
 
@@ -127,7 +130,7 @@ over to anything made with them. The extractor is MIT, © Gyeongmin Kim
 | `render_probe.py` | audition a style (fresh EN/PL sentences, the frozen model) |
 | `sttools.py` | shared plumbing: pins, model manifest, generated extractor config |
 | `bootstrap.sh` | idempotent setup (`.venv`, deps, vendored extractor, model assets) |
-| `StyleTraining.ipynb` | the auto-runnable Colab workflow (Piper-Tools pattern) |
+| `StyleTraining.ipynb` | the auto-runnable Colab workflow |
 | `samples/` | your takes (`en/`, `pl/`) — gitignored |
 | `styles/` | your profiles + manifests |
 | `models/`, `vendor/`, `work/`, `probe/` | downloaded assets, pinned extractor, intermediates, audition WAVs — gitignored |

@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Turn EN/PL voice samples into a Supertonic 3 voice style — <name>.json.
+"""Turn your voice samples into a Supertonic 3 voice style — <name>.json.
 
-    python3 make_voice.py --name Tomek --samples ../Piper-Tools/samples
+    python3 make_voice.py --name Tomek --samples samples/
 
-reads every recording under samples/en/ and samples/pl/ (a flat directory
-works too), checks each take is mostly SPEECH, merges the takes into one
-reference, extracts the style against the same Supertonic 3 generation the
-target runtimes speak, validates the result, and drops it beside the shipped
+reads every recording under the samples directory (language subfolders such
+as en/ and de/ are picked up automatically — a flat directory works too),
+checks each take is mostly SPEECH, merges the takes into one reference,
+extracts the style against the same Supertonic 3 generation the target
+runtimes speak, validates the result, and drops it beside the shipped
 presets as styles/<name>.json.
+
+Any of the engine's 31 languages work — the style is WHO speaks; the
+language is chosen by the runtime, per utterance.
 
 Modes:
     (default)       one style from ALL samples    -> styles/<name>.json
-    --per-language  also one per language         -> styles/<name>_en.json, _pl.json
+    --per-language  also one per language group   -> styles/<name>_<lang>.json
     --per-sample    one per input file            -> styles/<sample>.json
 
 The extraction is the gradient-based inverse optimization of
@@ -20,8 +24,7 @@ vector moves; the model is frozen. A GPU turns this into minutes, CPU into
 hours (the Colab notebook in this repo is the practical path).
 
 The output is the preset JSON format ({style_ttl, style_dp, metadata}) — it
-drops in beside F1..M5 in any Supertonic 3 setup, e.g. as
-SUPERTONIC_VOICE=Tomek.json on the blog.
+drops in beside F1..M5 in any Supertonic 3 setup.
 
 Responsible use: extract styles only from voices you have the right to use.
 The OpenRAIL-M restrictions of the Supertonic weights carry over to anything
