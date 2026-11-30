@@ -75,7 +75,18 @@ python3 render_probe.py --style styles/Tomek.json                 # audition
 | `--per-sample` | one style per input file instead of merging |
 | `--min-seconds` / `--min-total` | input floor per take / per reference (3 s / 20 s) |
 | `--max-seconds` | cap per reference (60 s — WavLM sees the whole file at once) |
+| `--timbre-threshold` | timbre WavLM loss target; lower = stricter/closer match, but slower and may not converge (default: 0.24) |
+| `--timbre-max-steps` | safety cap on timbre optimizer steps per style; `0` = unlimited, preserving original behavior (default: 0) |
 | `--dry-run` | show takes, verdicts and merged length; extract nothing |
+
+Advanced timbre tuning (optional): extraction minimizes a WavLM timbre-loss and
+stops when `loss <= --timbre-threshold` (default `0.24`). If the cloned voice is
+close but not quite right, try a stricter threshold like `0.20` or `0.18` and set
+`--timbre-max-steps` (e.g. `3000`–`8000`) as a safety cap; `0` keeps the original
+unlimited behavior. Lower loss usually improves similarity, but it costs more GPU
+time, may not converge, and is not guaranteed to sound better perceptually.
+Change one thing at a time and compare with `render_probe.py`; check the final
+`loss`/`steps`/`status` in `styles/<name>.manifest.json`.
 
 No NVIDIA GPU here? The extractor falls back to CPU and works — slowly
 (overnight territory). The Colab path is the practical one.

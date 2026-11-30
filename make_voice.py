@@ -187,10 +187,16 @@ def validate_style(path):
     return problems
 
 
-def run_extraction(wavlist, out_dir):
-    config = sttools.ensure_config(batch=len(open(wavlist, encoding="utf-8").read().splitlines()))
+def run_extraction(wavlist, out_dir, timbre_threshold=0.24, timbre_max_steps=0):
+    batch = len(open(wavlist, encoding="utf-8").read().splitlines())
+    sttools.ensure_config(batch=batch, timbre_threshold=timbre_threshold,
+                          timbre_max_steps=timbre_max_steps)
     script = os.path.join(sttools.VENDOR, "src", "run_extract_style_batch.py")
     cmd = [sys.executable, script, wavlist, "--out", out_dir]
+    print("timbre tuning: threshold=%.4g max_steps=%s"
+          % (float(timbre_threshold),
+             "unlimited" if int(timbre_max_steps) == 0 else int(timbre_max_steps)),
+          flush=True)
     print("running: %s" % " ".join(cmd), flush=True)
     started = time.time()
     proc = subprocess.run(cmd, env=sttools.extractor_env(), cwd=sttools.ROOT)
@@ -220,6 +226,12 @@ def main():
     ap.add_argument("--max-seconds", type=float, default=60.0,
                     help="cap per reference — WavLM sees the whole file at once "
                          "(default: 60)")
+    ap.add_argument("--timbre-threshold", type=float, default=0.24,
+                    help="timbre WavLM loss target; lower is stricter/closer but "
+                         "slower and may not converge (default: 0.24)")
+    ap.add_argument("--timbre-max-steps", type=int, default=0,
+                    help="safety cap on timbre optimizer steps per style; 0 means "
+                         "unlimited, preserving the original behavior (default: 0)")
     ap.add_argument("--dry-run", action="store_true",
                     help="show the plan (takes, verdicts, merged length) and stop")
     args = ap.parse_args()
@@ -270,6 +282,9 @@ def main():
         if seconds < args.min_total and not args.per_sample:
             sttools.die("reference %s is %.1f s of audio — below --min-total %.0f s; "
                         "record more speech" % (ref_id, seconds, args.min_total))
+    print("  timbre: threshold=%.4g max_steps=%s"
+          % (float(args.timbre_threshold),
+             "unlimited" if int(args.timbre_max_steps) == 0 else int(args.timbre_max_steps)))
     if args.dry_run:
         print("\n(dry run — nothing extracted)")
         return
@@ -287,7 +302,9 @@ def main():
             write_wav(ref_path, wav)
             f.write("%s|%s\n" % (ref_path, ref_id))
 
-    run_extraction(wavlist, ext_dir)
+    run_extraction(wavlist, ext_dir,
+                   timbre_threshold=args.timbre_threshold,
+                   timbre_max_steps=args.timbre_max_steps)
 
     # ---- validate + place ------------------------------------------------
     out_dir = os.path.abspath(args.out)

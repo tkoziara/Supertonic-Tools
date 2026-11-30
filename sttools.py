@@ -94,12 +94,13 @@ model:
 
 timbre:
   layer: 4
-  threshold: 0.24
+  threshold: @THRESHOLD@
   lr: 2.0e-4
   lr_patience: 200
   lr_factor: 0.5
   grad_clip: 1.0
   batch: @BATCH@
+  max_steps: @MAX_STEPS@
 
 duration:
   tolerance: 0.03
@@ -121,13 +122,26 @@ prompts:
 """
 
 
-def ensure_config(batch=1):
-    """Write vendor/src/config.yaml pointing at our models; returns its path."""
+def ensure_config(batch=1, timbre_threshold=0.24, timbre_max_steps=0):
+    """Write vendor/src/config.yaml pointing at our models; returns its path.
+
+    timbre_threshold: stop timbre inversion when WavLM loss <= threshold (lower
+    is stricter; default 0.24). timbre_max_steps: safety cap on optimizer steps
+    per style, 0 means unlimited (default 0, preserving the original behavior).
+    """
     ensure_vendor()
+    threshold = float(timbre_threshold)
+    max_steps = int(timbre_max_steps)
+    if threshold <= 0:
+        die("timbre threshold must be > 0")
+    if max_steps < 0:
+        die("timbre max steps must be >= 0 (0 = unlimited)")
     text = (CONFIG_TEMPLATE
             .replace("@ONNX_DIR@", ONNX_DIR)
             .replace("@PRESET_DIR@", PRESET_DIR)
-            .replace("@BATCH@", str(max(1, int(batch)))))
+            .replace("@BATCH@", str(max(1, int(batch))))
+            .replace("@THRESHOLD@", repr(threshold))
+            .replace("@MAX_STEPS@", str(max_steps)))
     path = os.path.join(VENDOR, "src", "config.yaml")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)

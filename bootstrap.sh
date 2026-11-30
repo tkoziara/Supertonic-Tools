@@ -65,6 +65,10 @@ if [ "$MODELS_ONLY" -eq 0 ]; then
         git clone --quiet "$EXTRACTOR_URL" vendor/supertonic.embed
         git -C vendor/supertonic.embed checkout --quiet "$EXTRACTOR_COMMIT"
     fi
+    if [ -d overrides/supertonic.embed ]; then
+        echo "applying local overrides to vendored extractor"
+        cp -a overrides/supertonic.embed/. vendor/supertonic.embed/
+    fi
     echo "extractor at $(git -C vendor/supertonic.embed rev-parse --short HEAD)"
     "$PYTHON" -m pip install --quiet -r vendor/supertonic.embed/requirements.txt
     if [ "$IN_COLAB" -eq 0 ] && ! command -v nvidia-smi >/dev/null 2>&1; then
