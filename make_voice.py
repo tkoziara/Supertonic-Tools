@@ -34,6 +34,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -187,16 +188,38 @@ def validate_style(path):
     return problems
 
 
-def run_extraction(wavlist, out_dir, timbre_threshold=0.24, timbre_max_steps=0):
+def incremental_plan(base_id, out_dir):
+    """Return (init_style_path_or_None, output_id) for incremental mode."""
+    highest = -1
+    pat = re.compile(r"^%s_(\d+)\.json$" % re.escape(base_id))
+    if os.path.isdir(out_dir):
+        for name in os.listdir(out_dir):
+            m = pat.match(name)
+            if m:
+                highest = max(highest, int(m.group(1)))
+    if highest >= 0:
+        return os.path.join(out_dir, "%s_%d.json" % (base_id, highest)), "%s_%d" % (base_id, highest + 1)
+    base_path = os.path.join(out_dir, base_id + ".json")
+    if os.path.isfile(base_path):
+        return base_path, "%s_1" % base_id
+    return None, "%s_1" % base_id
+
+
+def run_extraction(wavlist, out_dir, timbre_threshold=0.24, timbre_max_steps=0,
+                   init_style=None):
     batch = len(open(wavlist, encoding="utf-8").read().splitlines())
     sttools.ensure_config(batch=batch, timbre_threshold=timbre_threshold,
                           timbre_max_steps=timbre_max_steps)
     script = os.path.join(sttools.VENDOR, "src", "run_extract_style_batch.py")
     cmd = [sys.executable, script, wavlist, "--out", out_dir]
+    if init_style:
+        cmd += ["--init-style", init_style]
     print("timbre tuning: threshold=%.4g max_steps=%s"
           % (float(timbre_threshold),
              "unlimited" if int(timbre_max_steps) == 0 else int(timbre_max_steps)),
           flush=True)
+    if init_style:
+        print("init style: %s" % init_style, flush=True)
     print("running: %s" % " ".join(cmd), flush=True)
     started = time.time()
     proc = subprocess.run(cmd, env=sttools.extractor_env(), cwd=sttools.ROOT)
@@ -232,6 +255,10 @@ def main():
     ap.add_argument("--timbre-max-steps", type=int, default=0,
                     help="safety cap on timbre optimizer steps per style; 0 means "
                          "unlimited, preserving the original behavior (default: 0)")
+    ap.add_argument("--incremental", action="store_true",
+                    help="continue from the highest numbered style in --out "
+                         "(<name>_N.json -> init from N, write N+1); if only <name>.json "
+                         "exists, init from it and write <name>_1.json")
     ap.add_argument("--dry-run", action="store_true",
                     help="show the plan (takes, verdicts, merged length) and stop")
     args = ap.parse_args()
@@ -275,10 +302,22 @@ def main():
         wav, used = build_reference(interleave(kept), args.gap, args.max_seconds)
         plans.append((args.name, used, wav))
 
+    # plans: (id, takes, wav, init_style)
+    out_dir = os.path.abspath(args.out)
+    if args.incremental:
+        new_plans = []
+        for ref_id, takes, wav in plans:
+            init_style, out_id = incremental_plan(ref_id, out_dir)
+            new_plans.append((out_id, takes, wav, init_style))
+        plans = new_plans
+    else:
+        plans = [(ref_id, takes, wav, None) for ref_id, takes, wav in plans]
+
     print("\nplan:")
-    for ref_id, takes, wav in plans:
+    for ref_id, takes, wav, init_style in plans:
         seconds = len(wav) / sttools.SR
-        print("  %-22s %2d take(s), %.1f s reference" % (ref_id, len(takes), seconds))
+        init_msg = ("  init %s" % os.path.basename(init_style)) if init_style else ""
+        print("  %-22s %2d take(s), %.1f s reference%s" % (ref_id, len(takes), seconds, init_msg))
         if seconds < args.min_total and not args.per_sample:
             sttools.die("reference %s is %.1f s of audio — below --min-total %.0f s; "
                         "record more speech" % (ref_id, seconds, args.min_total))
@@ -295,28 +334,47 @@ def main():
     ext_dir = os.path.join(work, "styles")
     for d in (refs_dir, ext_dir):
         os.makedirs(d, exist_ok=True)
-    wavlist = os.path.join(work, "wavlist.txt")
-    with open(wavlist, "w", encoding="utf-8") as f:
-        for ref_id, _, wav in plans:
-            ref_path = os.path.join(refs_dir, ref_id + ".wav")
-            write_wav(ref_path, wav)
-            f.write("%s|%s\n" % (ref_path, ref_id))
 
-    run_extraction(wavlist, ext_dir,
-                   timbre_threshold=args.timbre_threshold,
-                   timbre_max_steps=args.timbre_max_steps)
+    def write_wavlist(path, plan_items):
+        with open(path, "w", encoding="utf-8") as f:
+            for ref_id, _, wav, _ in plan_items:
+                ref_path = os.path.join(refs_dir, ref_id + ".wav")
+                write_wav(ref_path, wav)
+                f.write("%s|%s\n" % (ref_path, ref_id))
+
+    report = {"styles": []}
+    init_values = [p[3] for p in plans]
+    if len(set(init_values)) <= 1:
+        wavlist = os.path.join(work, "wavlist.txt")
+        write_wavlist(wavlist, plans)
+        run_extraction(wavlist, ext_dir,
+                       timbre_threshold=args.timbre_threshold,
+                       timbre_max_steps=args.timbre_max_steps,
+                       init_style=init_values[0] if init_values else None)
+        report_path = os.path.join(ext_dir, "extraction_report.json")
+        if os.path.isfile(report_path):
+            with open(report_path, encoding="utf-8") as f:
+                report = json.load(f)
+    else:
+        for i, plan in enumerate(plans, 1):
+            wavlist = os.path.join(work, "wavlist_%d.txt" % i)
+            write_wavlist(wavlist, [plan])
+            run_extraction(wavlist, ext_dir,
+                           timbre_threshold=args.timbre_threshold,
+                           timbre_max_steps=args.timbre_max_steps,
+                           init_style=plan[3])
+            report_path = os.path.join(ext_dir, "extraction_report.json")
+            if os.path.isfile(report_path):
+                with open(report_path, encoding="utf-8") as f:
+                    part = json.load(f)
+                report["styles"].extend(part.get("styles", []))
 
     # ---- validate + place ------------------------------------------------
     out_dir = os.path.abspath(args.out)
     os.makedirs(out_dir, exist_ok=True)
-    report_path = os.path.join(ext_dir, "extraction_report.json")
-    report = {}
-    if os.path.isfile(report_path):
-        with open(report_path, encoding="utf-8") as f:
-            report = json.load(f)
 
     outputs, failures = [], []
-    for ref_id, takes, wav in plans:
+    for ref_id, takes, wav, init_style in plans:
         produced = os.path.join(ext_dir, ref_id + ".json")
         if not os.path.isfile(produced):
             failures.append("%s: extractor produced no style" % ref_id)
@@ -335,6 +393,7 @@ def main():
             "reference_seconds": round(len(wav) / sttools.SR, 2),
             "takes": [{"path": p, "seconds": i["seconds"], "speech_fraction": i["speech_fraction"]}
                       for p, i in takes],
+            "init_style": init_style,
             "extraction": next((s for s in report.get("styles", []) if s.get("id") == ref_id), None),
         }
         with open(os.path.join(out_dir, ref_id + ".manifest.json"), "w", encoding="utf-8") as f:

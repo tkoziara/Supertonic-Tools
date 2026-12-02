@@ -77,6 +77,7 @@ python3 render_probe.py --style styles/Tomek.json                 # audition
 | `--max-seconds` | cap per reference (60 s — WavLM sees the whole file at once) |
 | `--timbre-threshold` | timbre WavLM loss target; lower = stricter/closer match, but slower and may not converge (default: 0.24) |
 | `--timbre-max-steps` | safety cap on timbre optimizer steps per style; `0` = unlimited, preserving original behavior (default: 0) |
+| `--incremental` | continue from the highest numbered style in `--out` (`<name>_N.json` → init from N, write N+1); if only `<name>.json` exists, init from it and write `<name>_1.json` |
 | `--dry-run` | show takes, verdicts and merged length; extract nothing |
 
 Advanced timbre tuning (optional): extraction minimizes a WavLM timbre-loss and
@@ -87,6 +88,13 @@ unlimited behavior. Lower loss usually improves similarity, but it costs more GP
 time, may not converge, and is not guaranteed to sound better perceptually.
 Change one thing at a time and compare with `render_probe.py`; check the final
 `loss`/`steps`/`status` in `styles/<name>.manifest.json`.
+
+Incremental training: pass `--incremental` to initialize from a previously
+trained style in `--out` instead of a shipped preset. If `styles/Tomek_2.json`
+exists, the next run starts from it and writes `Tomek_3.json`/`.manifest.json`;
+if only `Tomek.json` exists, it writes `Tomek_1.*`. This lets you refine a style
+across runs with different samples or tuning settings while keeping prior
+versions.
 
 No NVIDIA GPU here? The extractor falls back to CPU and works — slowly
 (overnight territory). The Colab path is the practical one.

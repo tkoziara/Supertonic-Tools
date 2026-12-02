@@ -21,6 +21,7 @@ import sys
 import time
 
 import librosa
+import torch
 
 from config import CFG, WAVLM_SR
 from frozen_tts import FrozenTTS, build_prompts
@@ -60,6 +61,8 @@ def main():
     ap.add_argument("wavlist", nargs="?", default=DEFAULT_LIST,
                     help="one recording per line, optionally 'path|id' (default: src/wavlist.txt)")
     ap.add_argument("--out", default="styles", help="directory for the style JSONs (default: styles)")
+    ap.add_argument("--init-style", default=None,
+                    help="style JSON to initialize from instead of the nearest shipped preset")
     args = ap.parse_args()
 
     entries = read_list(args.wavlist)
@@ -79,12 +82,29 @@ def main():
     # ---- where each recording starts from --------------------------------
     for e in entries:
         e["target"] = target_from_file(wavlm, e["wav"])
-    chosen = nearest_preset([e["target"] for e in entries], prompts[0], tts, wavlm)
-    for e, (path, distance) in zip(entries, chosen, strict=True):
-        e["preset"] = preset_name(path)
-        e["distance"] = round(distance, 4)
-        e["ttl"], e["dp"] = read_style(path)
-    print(f"presets chosen {elapsed()}", flush=True)
+    if args.init_style:
+        init_path = args.init_style
+        if not os.path.exists(init_path):
+            raise SystemExit(f"no such init style: {init_path}")
+        init_ttl, init_dp = read_style(init_path)
+        # Report distance like nearest_preset does, so manifests stay comparable.
+        from wavlm_loss import layer_stats, style_loss, to_wavlm_rate
+        with torch.no_grad():
+            wav = tts.synthesize(prompts[0], init_ttl, init_dp)
+            init_stats = layer_stats(wavlm, to_wavlm_rate(wav.reshape(1, -1)))
+        for e in entries:
+            distance = style_loss(init_stats, e["target"]).item()
+            e["preset"] = preset_name(init_path)
+            e["distance"] = round(distance, 4)
+            e["ttl"], e["dp"] = init_ttl.clone(), init_dp.clone()
+        print(f"init style {init_path} {elapsed()}", flush=True)
+    else:
+        chosen = nearest_preset([e["target"] for e in entries], prompts[0], tts, wavlm)
+        for e, (path, distance) in zip(entries, chosen, strict=True):
+            e["preset"] = preset_name(path)
+            e["distance"] = round(distance, 4)
+            e["ttl"], e["dp"] = read_style(path)
+        print(f"presets chosen {elapsed()}", flush=True)
 
     # ---- timbre, several at a time ---------------------------------------
     finished = []
